@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloudflare Role-Based System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Login/Role Selection Card -->
+    <div id="auth-card" class="w-full max-w-md bg-white rounded-2xl shadow-xl p-8 mb-8 transition-all duration-300">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-slate-800">เข้าสู่ระบบทดสอบ</h1>
+            <p class="text-slate-500 mt-2">เลือกบทบาทของคุณเพื่อทดสอบการเข้าถึงข้อมูล</p>
+        </div>
+        
+        <div class="space-y-4">
+            <button onclick="login('guest')" class="w-full py-3 px-4 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-xl transition">
+                เข้าใช้งานในฐานะ: Guest
+            </button>
+            <button onclick="login('user')" class="w-full py-3 px-4 bg-blue-500 hover:bg-blue-600 text-white font-semibold rounded-xl transition">
+                เข้าใช้งานในฐานะ: User
+            </button>
+            <button onclick="login('admin')" class="w-full py-3 px-4 bg-rose-500 hover:bg-rose-600 text-white font-semibold rounded-xl transition">
+                เข้าใช้งานในฐานะ: Admin
+            </button>
+        </div>
+    </div>
+
+    <!-- Content Display Area -->
+    <div id="content-area" class="hidden w-full max-w-2xl bg-white rounded-2xl shadow-xl overflow-hidden transition-all duration-500">
+        <div id="role-banner" class="px-8 py-4 text-white font-bold flex justify-between items-center">
+            <span id="display-role">ROLE: UNKNOWN</span>
+            <button onclick="logout()" class="text-sm bg-white/20 hover:bg-white/30 px-3 py-1 rounded-lg transition">Logout</button>
+        </div>
+        
+        <div class="p-8">
+            <h2 id="content-title" class="text-2xl font-bold text-slate-800 mb-4">ยินดีต้อนรับ</h2>
+            <div id="content-body" class="text-slate-600 leading-relaxed space-y-4">
+                <!-- Data from API will be injected here -->
+            </div>
+            
+            <div id="admin-panel" class="hidden mt-8 pt-8 border-t border-slate-100">
+                <h3 class="text-lg font-bold text-rose-600 mb-3">แผงควบคุมผู้ดูแลระบบ (Admin Only)</h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="p-4 bg-rose-50 rounded-lg text-rose-700 text-sm">ตรวจสอบ Log ระบบ</div>
+                    <div class="p-4 bg-rose-50 rounded-lg text-rose-700 text-sm">จัดการฐานข้อมูล</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- FRONTEND LOGIC ---
+        
+        let currentRole = null;
+
+        async function login(role) {
+            currentRole = role;
+            const authCard = document.getElementById('auth-card');
+            const contentArea = document.getElementById('content-area');
+            
+            // เรียก Backend API (Cloudflare Worker)
+            try {
+                const response = await fetch(`/api/data?role=${role}`);
+                const data = await response.json();
+
+                if (response.ok) {
+                    renderContent(data, role);
+                    authCard.classList.add('hidden');
+                    contentArea.classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error("API Error:", error);
+                alert("ไม่สามารถติดต่อ Backend ได้");
+            }
+        }
+
+        function renderContent(data, role) {
+            const banner = document.getElementById('role-banner');
+            const displayRole = document.getElementById('display-role');
+            const title = document.getElementById('content-title');
+            const body = document.getElementById('content-body');
+            const adminPanel = document.getElementById('admin-panel');
+
+            // เปลี่ยนสี Banner ตาม Role
+            const colors = {
+                admin: 'bg-rose-500',
+                user: 'bg-blue-500',
+                guest: 'bg-slate-500'
+            };
+            banner.className = `px-8 py-4 text-white font-bold flex justify-between items-center ${colors[role]}`;
+            
+            displayRole.innerText = `สถานะ: ${role.toUpperCase()}`;
+            title.innerText = data.title;
+            body.innerHTML = `<p>${data.message}</p>`;
+            
+            if (data.permissions) {
+                const list = data.permissions.map(p => `<li>✅ ${p}</li>`).join('');
+                body.innerHTML += `<div class="mt-4"><p class="font-semibold">สิทธิ์ของคุณ:</p><ul class="list-none">${list}</ul></div>`;
+            }
+
+            // แสดงส่วนของ Admin เฉพาะถ้า Role เป็น Admin
+            if (role === 'admin') {
+                adminPanel.classList.remove('hidden');
+            } else {
+                adminPanel.classList.add('hidden');
+            }
+        }
+
+        function logout() {
+            document.getElementById('auth-card').classList.remove('hidden');
+            document.getElementById('content-area').classList.add('hidden');
+        }
+
+        // --- BACKEND LOGIC (Cloudflare Worker Mockup) ---
+        // เมื่อคุณนำไปลง Cloudflare Workers ให้แยกส่วนนี้ไปไว้ในไฟล์ worker.js
+        /*
+        export default {
+          async fetch(request, env) {
+            const url = new URL(request.url);
+            
+            if (url.pathname.startsWith("/api/data")) {
+              const role = url.searchParams.get("role") || "guest";
+              
+              const database = {
+                admin: {
+                  title: "ระบบจัดการหลังบ้าน",
+                  message: "คุณกำลังเข้าถึงข้อมูลความมั่นคงสูงของบริษัท",
+                  permissions: ["อ่านข้อมูล", "เขียนข้อมูล", "ลบข้อมูล", "จัดการผู้ใช้งาน"]
+                },
+                user: {
+                  title: "แดชบอร์ดสมาชิก",
+                  message: "ยินดีต้อนรับกลับมา! วันนี้มีบทความใหม่ 5 รายการ",
+                  permissions: ["อ่านข้อมูล", "คอมเมนต์"]
+                },
+                guest: {
+                  title: "หน้าประชาสัมพันธ์",
+                  message: "กรุณาสมัครสมาชิกเพื่อเข้าถึงฟีเจอร์อื่นๆ ของระบบ",
+                  permissions: ["อ่านข้อมูลทั่วไป"]
+                }
+              };
+
+              const responseData = database[role] || database.guest;
+
+              return new Response(JSON.stringify(responseData), {
+                headers: { "Content-Type": "application/json" }
+              });
+            }
+
+            // ถ้าไม่ใช่ API ให้ส่งหน้า HTML กลับไป (Server Side Rendering เบื้องต้น)
+            // ในที่นี้คือโค้ด HTML ทั้งหมดด้านบน
+          }
+        };
+        */
+    </script>
+</body>
+</html>
